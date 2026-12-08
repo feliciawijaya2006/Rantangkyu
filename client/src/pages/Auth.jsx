@@ -2,6 +2,22 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 
+
+// Turns a Supabase auth error into a message that says what is actually wrong.
+function explain(error, signup) {
+  const code = error.code || '';
+  const msg = (error.message || '').toLowerCase();
+  if (code === 'user_already_exists' || msg.includes('already registered')) return 'Email ini sudah terdaftar. Silakan masuk.';
+  if (code === 'weak_password' || msg.includes('password')) return 'Kata sandi terlalu lemah. Pakai minimal 8 karakter dengan huruf dan angka.';
+  if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || msg.includes('rate limit')) return 'Terlalu banyak percobaan. Tunggu beberapa menit, lalu coba lagi.';
+  if (code === 'signup_disabled') return 'Pendaftaran dimatikan di Supabase (Authentication > Sign In / Providers).';
+  if (code === 'email_address_invalid' || msg.includes('invalid email')) return 'Alamat email tidak diterima. Coba email lain.';
+  if (code === 'invalid_credentials' || msg.includes('invalid login')) return 'Email atau kata sandi salah.';
+  if (code === 'email_not_confirmed') return 'Email belum dikonfirmasi. Cek kotak masuk kamu.';
+  if (msg.includes('failed to fetch') || msg.includes('networkerror') || error.status === 0) return 'Tidak bisa terhubung ke Supabase. Periksa VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel, lalu deploy ulang.';
+  return (signup ? 'Pendaftaran gagal: ' : 'Gagal masuk: ') + error.message;
+}
+
 export default function Auth({ mode }) {
   const signup = mode === 'signup';
   const [f, setF] = useState({ business: '', email: '', password: '' });
@@ -24,7 +40,7 @@ export default function Auth({ mode }) {
       : await supabase.auth.signInWithPassword({ email: f.email, password: f.password });
     setBusy(false);
     if (res.error) {
-      setErr({ form: signup ? 'Pendaftaran gagal. Email mungkin sudah dipakai.' : 'Email atau kata sandi salah.' });
+      setErr({ form: explain(res.error, signup) });
     } else if (signup && !res.data.session) {
       setInfo('Akun dibuat. Cek email untuk konfirmasi, lalu masuk.');
     }
